@@ -4,32 +4,33 @@ class GameEngine extends EventEmitter {
   constructor() {
     super();
 
-    // Configuración del mundo - OPTIMIZADO
-    this.worldSize = 4000;
+    // Configuración del mundo - MÁS PEQUEÑO Y RÁPIDO
+    this.worldSize = 2500; // Más pequeño para más acción
     this.players = new Map();
     this.bots = new Map();
     this.food = [];
     this.specialFood = [];
-    this.maxFood = 150; // Reducido de 500
-    this.maxBots = 6; // Reducido de 15
+    this.maxFood = 200; // Más comida para crecimiento rápido
+    this.maxBots = 8; // Más bots para más acción
 
-    // Configuración del juego
+    // Configuración del juego - MODO RÁPIDO
     this.config = {
-      playerStartMass: 10,
+      playerStartMass: 15, // Empiezas más grande
       foodMass: 1,
       specialFoodMass: 5,
-      boostCost: 2,
-      boostSpeed: 2.5,
-      splitCooldown: 5000,
-      mergeCooldown: 10000,
-      minSplitMass: 36,
-      massLossRate: 0.002,
-      maxCells: 16
+      boostCost: 1, // Turbo más barato
+      boostSpeed: 5, // Turbo MUY rápido
+      splitCooldown: 3000, // Split más rápido
+      mergeCooldown: 8000, // Merge más rápido
+      minSplitMass: 30, // Puedes dividir antes
+      massLossRate: 0.001, // Pierdes masa más lento
+      maxCells: 16,
+      baseSpeed: 4 // Velocidad base aumentada
     };
 
-    // Sistema de eventos
+    // Sistema de eventos - MÁS FRECUENTES
     this.eventTimer = 0;
-    this.eventInterval = 3 * 60 * 1000; // 3 minutos (reducido de 5)
+    this.eventInterval = 1.5 * 60 * 1000; // 1.5 minutos
     this.activeEvent = null;
 
     this.init();
@@ -118,21 +119,22 @@ class GameEngine extends EventEmitter {
     if (!player) return;
 
     player.cells.forEach(cell => {
-      if (cell.mass > this.config.boostCost + 10) {
+      if (cell.mass > this.config.boostCost + 5) { // Requisito más bajo
         cell.mass -= this.config.boostCost;
         cell.radius = this.massToRadius(cell.mass);
 
-        // Expulsar masa
+        // Expulsar masa con TURBO
         const angle = Math.atan2(player.target.y - cell.y, player.target.x - cell.x);
         this.food.push({
-          x: cell.x + Math.cos(angle) * cell.radius * 2,
-          y: cell.y + Math.sin(angle) * cell.radius * 2,
+          x: cell.x + Math.cos(angle) * cell.radius * 2.5,
+          y: cell.y + Math.sin(angle) * cell.radius * 2.5,
           mass: this.config.boostCost,
           radius: this.massToRadius(this.config.boostCost),
           color: cell.color,
-          vx: Math.cos(angle) * 15,
-          vy: Math.sin(angle) * 15,
-          ejected: true
+          vx: Math.cos(angle) * 25, // Mucho más rápido
+          vy: Math.sin(angle) * 25,
+          ejected: true,
+          turbo: true // Marcador para efectos visuales
         });
       }
     });
@@ -555,7 +557,8 @@ class GameEngine extends EventEmitter {
   }
 
   getSpeed(mass) {
-    return 2.5 * Math.pow(mass, -0.4) + 1.5;
+    // Velocidad base aumentada para juego más rápido
+    return this.config.baseSpeed * Math.pow(mass, -0.35) + 3;
   }
 
   randomColor() {

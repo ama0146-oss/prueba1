@@ -18,7 +18,7 @@ let gameState = {
   players: [],
   food: [],
   specialFood: [],
-  worldSize: 4000,
+  worldSize: 2500, // Mundo más pequeño
   leaderboard: []
 };
 
@@ -28,9 +28,11 @@ let camera = { x: 0, y: 0, zoom: 1 };
 let isPlaying = false;
 let startTime = 0;
 
-// Partículas LIMITADAS
+// Partículas MEJORADAS
 let particles = [];
-const MAX_PARTICLES = 50; // Límite para optimización
+const MAX_PARTICLES = 100; // Más partículas para efectos guapos
+let trails = []; // Efectos de trail
+const MAX_TRAILS = 30;
 
 // Actualización del leaderboard con throttle
 let lastLeaderboardUpdate = 0;
@@ -285,10 +287,47 @@ function renderGrid(left, right, top, bottom) {
 }
 
 function renderFood(food) {
+  // Comida turbo con trail effect
+  if (food.turbo && (food.vx || food.vy)) {
+    ctx.save();
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = food.color;
+
+    // Trail detrás de la comida turbo
+    const speed = Math.sqrt(food.vx * food.vx + food.vy * food.vy);
+    if (speed > 5) {
+      const trailLength = Math.min(speed * 2, 40);
+      const angle = Math.atan2(food.vy, food.vx);
+
+      for (let i = 0; i < 3; i++) {
+        const offset = (i + 1) * trailLength / 3;
+        const alpha = 0.3 - i * 0.1;
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.arc(
+          food.x - Math.cos(angle) * offset,
+          food.y - Math.sin(angle) * offset,
+          food.radius * (1 - i * 0.2),
+          0, Math.PI * 2
+        );
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  // Comida normal con pequeño glow
   ctx.fillStyle = food.color;
   ctx.beginPath();
   ctx.arc(food.x, food.y, food.radius, 0, Math.PI * 2);
   ctx.fill();
+
+  // Borde para comida turbo
+  if (food.turbo) {
+    ctx.strokeStyle = '#00ffff';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
 }
 
 function renderSpecialFood(food) {
@@ -317,20 +356,32 @@ function renderSpecialFood(food) {
 function renderCell(cell, player) {
   ctx.save();
 
-  // Cuerpo de la célula - SIN SOMBRAS costosas
+  // Efecto especial para tu jugador
+  const isMyPlayer = player.id === myPlayerId;
+  if (isMyPlayer) {
+    // Anillo pulsante cyan para tu jugador
+    const pulse = Math.sin(Date.now() / 200) * 0.2 + 1;
+    ctx.strokeStyle = 'rgba(0, 255, 255, 0.4)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cell.x, cell.y, cell.radius * 1.1 * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Cuerpo de la célula
   ctx.fillStyle = cell.color;
   ctx.beginPath();
   ctx.arc(cell.x, cell.y, cell.radius, 0, Math.PI * 2);
   ctx.fill();
 
-  // Borde
-  ctx.strokeStyle = darkenColor(cell.color);
+  // Borde más visible
+  ctx.strokeStyle = isMyPlayer ? '#00ffff' : darkenColor(cell.color);
   ctx.lineWidth = Math.max(2, cell.radius * 0.05);
   ctx.stroke();
 
-  // Brillo simple - SIN GRADIENTE costoso para células pequeñas
-  if (cell.radius > 20) {
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+  // Brillo mejorado
+  if (cell.radius > 15) {
+    ctx.fillStyle = isMyPlayer ? 'rgba(0, 255, 255, 0.2)' : 'rgba(255, 255, 255, 0.15)';
     ctx.beginPath();
     ctx.arc(cell.x - cell.radius * 0.25, cell.y - cell.radius * 0.25, cell.radius * 0.4, 0, Math.PI * 2);
     ctx.fill();
@@ -407,33 +458,52 @@ function renderMinimap() {
 }
 
 function renderParticle(particle) {
+  ctx.save();
   ctx.globalAlpha = particle.alpha;
+
+  // Efecto de glow para partículas especiales
+  if (particle.glow) {
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = particle.color;
+  }
+
   ctx.fillStyle = particle.color;
   ctx.beginPath();
   ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
   ctx.fill();
-  ctx.globalAlpha = 1;
+
+  ctx.restore();
 }
 
-// Sistema de partículas LIMITADO
+// Sistema de partículas MEJORADO
 function createBoostParticles() {
   const player = gameState.players.find(p => p.id === myPlayerId);
   if (!player) return;
 
   player.cells.forEach(cell => {
-    // Solo crear 3 partículas por célula
-    for (let i = 0; i < 3; i++) {
+    // Crear partículas de turbo en la dirección contraria al movimiento
+    const angle = Math.atan2(
+      mousePos.y - canvas.height / 2,
+      mousePos.x - canvas.width / 2
+    );
+
+    for (let i = 0; i < 8; i++) {
       if (particles.length >= MAX_PARTICLES) return;
 
+      const spread = (Math.random() - 0.5) * 0.5;
+      const particleAngle = angle + Math.PI + spread;
+      const speed = 5 + Math.random() * 3;
+
       particles.push({
-        x: cell.x + (Math.random() - 0.5) * cell.radius,
-        y: cell.y + (Math.random() - 0.5) * cell.radius,
-        vx: (Math.random() - 0.5) * 5,
-        vy: (Math.random() - 0.5) * 5,
-        size: Math.random() * 2 + 1,
-        color: cell.color,
+        x: cell.x,
+        y: cell.y,
+        vx: Math.cos(particleAngle) * speed,
+        vy: Math.sin(particleAngle) * speed,
+        size: Math.random() * 3 + 2,
+        color: '#00ffff',
         alpha: 1,
-        life: 1
+        life: 1,
+        glow: true
       });
     }
   });
