@@ -51,11 +51,11 @@ io.on('connection', (socket) => {
   });
 });
 
-// Loop del juego - actualizar 60 veces por segundo
+// Loop del juego - OPTIMIZADO a 30 FPS
 setInterval(() => {
   gameEngine.update();
   io.emit('update', gameEngine.getGameState());
-}, 1000 / 60);
+}, 1000 / 30);
 
 // Enviar eventos especiales
 gameEngine.on('event', (eventData) => {

@@ -4,14 +4,14 @@ class GameEngine extends EventEmitter {
   constructor() {
     super();
 
-    // Configuración del mundo
-    this.worldSize = 6000;
+    // Configuración del mundo - OPTIMIZADO
+    this.worldSize = 4000;
     this.players = new Map();
     this.bots = new Map();
     this.food = [];
     this.specialFood = [];
-    this.maxFood = 500;
-    this.maxBots = 15;
+    this.maxFood = 150; // Reducido de 500
+    this.maxBots = 6; // Reducido de 15
 
     // Configuración del juego
     this.config = {
@@ -29,7 +29,7 @@ class GameEngine extends EventEmitter {
 
     // Sistema de eventos
     this.eventTimer = 0;
-    this.eventInterval = 5 * 60 * 1000; // 5 minutos
+    this.eventInterval = 3 * 60 * 1000; // 3 minutos (reducido de 5)
     this.activeEvent = null;
 
     this.init();
@@ -174,7 +174,7 @@ class GameEngine extends EventEmitter {
 
   // Actualizar el juego
   update() {
-    const delta = 1 / 60;
+    const delta = 1 / 30; // OPTIMIZADO a 30 FPS
 
     // Actualizar jugadores
     this.players.forEach(player => {
@@ -218,7 +218,7 @@ class GameEngine extends EventEmitter {
     }
 
     // Sistema de eventos
-    this.eventTimer += 1000 / 60;
+    this.eventTimer += 1000 / 30; // OPTIMIZADO a 30 FPS
     if (this.eventTimer >= this.eventInterval) {
       this.triggerEvent();
       this.eventTimer = 0;
@@ -237,8 +237,8 @@ class GameEngine extends EventEmitter {
         const vx = (dx / distance) * speed;
         const vy = (dy / distance) * speed;
 
-        cell.x += vx * delta * 60;
-        cell.y += vy * delta * 60;
+        cell.x += vx * delta * 30; // OPTIMIZADO a 30 FPS
+        cell.y += vy * delta * 30;
       }
 
       // Aplicar velocidad de split
@@ -426,8 +426,8 @@ class GameEngine extends EventEmitter {
 
     switch(event) {
       case 'foodRain':
-        // Lluvia de comida
-        for (let i = 0; i < 200; i++) {
+        // Lluvia de comida - REDUCIDO
+        for (let i = 0; i < 50; i++) { // Reducido de 200
           this.food.push({
             x: Math.random() * this.worldSize,
             y: Math.random() * this.worldSize,
@@ -439,13 +439,13 @@ class GameEngine extends EventEmitter {
         this.emit('event', {
           type: 'foodRain',
           message: '🌧️ ¡Lluvia de comida dorada!',
-          duration: 30000
+          duration: 20000
         });
         break;
 
       case 'bigFood':
-        // Comida gigante
-        for (let i = 0; i < 20; i++) {
+        // Comida gigante - REDUCIDO
+        for (let i = 0; i < 10; i++) { // Reducido de 20
           this.specialFood.push({
             x: Math.random() * this.worldSize,
             y: Math.random() * this.worldSize,
@@ -458,7 +458,7 @@ class GameEngine extends EventEmitter {
         this.emit('event', {
           type: 'bigFood',
           message: '⭐ ¡Comida gigante apareció!',
-          duration: 45000
+          duration: 30000
         });
         break;
 

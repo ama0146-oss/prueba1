@@ -18,7 +18,7 @@ let gameState = {
   players: [],
   food: [],
   specialFood: [],
-  worldSize: 6000,
+  worldSize: 4000,
   leaderboard: []
 };
 
@@ -28,8 +28,13 @@ let camera = { x: 0, y: 0, zoom: 1 };
 let isPlaying = false;
 let startTime = 0;
 
-// Partículas para efectos visuales
+// Partículas LIMITADAS
 let particles = [];
+const MAX_PARTICLES = 50; // Límite para optimización
+
+// Actualización del leaderboard con throttle
+let lastLeaderboardUpdate = 0;
+const LEADERBOARD_UPDATE_INTERVAL = 1000; // 1 segundo
 
 // Configuración del canvas
 function resizeCanvas() {
@@ -49,7 +54,13 @@ socket.on('init', (data) => {
 
 socket.on('update', (data) => {
   gameState = data;
-  updateLeaderboard();
+
+  // Actualizar leaderboard con throttle
+  const now = Date.now();
+  if (now - lastLeaderboardUpdate > LEADERBOARD_UPDATE_INTERVAL) {
+    updateLeaderboard();
+    lastLeaderboardUpdate = now;
+  }
 });
 
 socket.on('gameEvent', (eventData) => {
@@ -78,6 +89,7 @@ function startGame() {
   game.style.display = 'block';
   isPlaying = true;
   startTime = Date.now();
+  particles = []; // Limpiar partículas
   gameLoop();
 }
 
@@ -93,8 +105,13 @@ function gameOver() {
   deathScreen.style.display = 'flex';
 }
 
-// Controles del mouse
+// Controles del mouse con throttle
+let lastMouseMove = 0;
 canvas.addEventListener('mousemove', (e) => {
+  const now = Date.now();
+  if (now - lastMouseMove < 16) return; // Max 60 FPS
+  lastMouseMove = now;
+
   const rect = canvas.getBoundingClientRect();
   mousePos.x = e.clientX - rect.left;
   mousePos.y = e.clientY - rect.top;
@@ -122,7 +139,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// Sistema de renderizado
+// Sistema de renderizado OPTIMIZADO
 function gameLoop() {
   if (!isPlaying) return;
 
@@ -168,8 +185,8 @@ function updateCamera() {
 }
 
 function render() {
-  // Limpiar canvas
-  ctx.fillStyle = '#f0f0f0';
+  // Limpiar canvas - FONDO OSCURO
+  ctx.fillStyle = '#0a0a0a';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   ctx.save();
@@ -179,14 +196,29 @@ function render() {
   ctx.scale(camera.zoom, camera.zoom);
   ctx.translate(-camera.x, -camera.y);
 
-  // Renderizar grid
-  renderGrid();
+  // Calcular viewport para culling
+  const viewportLeft = camera.x - canvas.width / 2 / camera.zoom;
+  const viewportRight = camera.x + canvas.width / 2 / camera.zoom;
+  const viewportTop = camera.y - canvas.height / 2 / camera.zoom;
+  const viewportBottom = camera.y + canvas.height / 2 / camera.zoom;
 
-  // Renderizar comida
-  gameState.food.forEach(food => renderFood(food));
-  gameState.specialFood.forEach(food => renderSpecialFood(food));
+  // Renderizar grid simplificado
+  renderGrid(viewportLeft, viewportRight, viewportTop, viewportBottom);
 
-  // Renderizar jugadores (primero los más grandes)
+  // Renderizar comida con culling
+  gameState.food.forEach(food => {
+    if (isInViewport(food, viewportLeft, viewportRight, viewportTop, viewportBottom)) {
+      renderFood(food);
+    }
+  });
+
+  gameState.specialFood.forEach(food => {
+    if (isInViewport(food, viewportLeft, viewportRight, viewportTop, viewportBottom)) {
+      renderSpecialFood(food);
+    }
+  });
+
+  // Renderizar jugadores (primero los más pequeños)
   const sortedPlayers = [...gameState.players].sort((a, b) => {
     const massA = a.cells.reduce((sum, c) => sum + c.mass, 0);
     const massB = b.cells.reduce((sum, c) => sum + c.mass, 0);
@@ -194,11 +226,19 @@ function render() {
   });
 
   sortedPlayers.forEach(player => {
-    player.cells.forEach(cell => renderCell(cell, player));
+    player.cells.forEach(cell => {
+      if (isInViewport(cell, viewportLeft, viewportRight, viewportTop, viewportBottom)) {
+        renderCell(cell, player);
+      }
+    });
   });
 
-  // Renderizar partículas
-  particles.forEach(p => renderParticle(p));
+  // Renderizar partículas visibles
+  particles.forEach(p => {
+    if (isInViewport(p, viewportLeft, viewportRight, viewportTop, viewportBottom)) {
+      renderParticle(p);
+    }
+  });
 
   ctx.restore();
 
@@ -206,29 +246,35 @@ function render() {
   renderMinimap();
 }
 
-function renderGrid() {
-  const gridSize = 100;
-  const startX = Math.floor(camera.x - canvas.width / 2 / camera.zoom / gridSize) * gridSize;
-  const startY = Math.floor(camera.y - canvas.height / 2 / camera.zoom / gridSize) * gridSize;
-  const endX = camera.x + canvas.width / 2 / camera.zoom;
-  const endY = camera.y + canvas.height / 2 / camera.zoom;
+function isInViewport(obj, left, right, top, bottom) {
+  const margin = 100; // Margen extra
+  return obj.x + (obj.radius || 0) > left - margin &&
+         obj.x - (obj.radius || 0) < right + margin &&
+         obj.y + (obj.radius || 0) > top - margin &&
+         obj.y - (obj.radius || 0) < bottom + margin;
+}
 
-  ctx.strokeStyle = '#e0e0e0';
-  ctx.lineWidth = 2 / camera.zoom;
+function renderGrid(left, right, top, bottom) {
+  const gridSize = 100;
+  const startX = Math.floor(left / gridSize) * gridSize;
+  const startY = Math.floor(top / gridSize) * gridSize;
+
+  ctx.strokeStyle = '#1a1a1a'; // Grid oscuro
+  ctx.lineWidth = 1 / camera.zoom;
 
   // Líneas verticales
-  for (let x = startX; x < endX; x += gridSize) {
+  for (let x = startX; x < right; x += gridSize) {
     ctx.beginPath();
     ctx.moveTo(x, startY);
-    ctx.lineTo(x, endY);
+    ctx.lineTo(x, bottom);
     ctx.stroke();
   }
 
   // Líneas horizontales
-  for (let y = startY; y < endY; y += gridSize) {
+  for (let y = startY; y < bottom; y += gridSize) {
     ctx.beginPath();
     ctx.moveTo(startX, y);
-    ctx.lineTo(endX, y);
+    ctx.lineTo(right, y);
     ctx.stroke();
   }
 
@@ -240,37 +286,29 @@ function renderGrid() {
 
 function renderFood(food) {
   ctx.fillStyle = food.color;
-  ctx.shadowBlur = 5;
-  ctx.shadowColor = food.color;
-
   ctx.beginPath();
   ctx.arc(food.x, food.y, food.radius, 0, Math.PI * 2);
   ctx.fill();
-
-  ctx.shadowBlur = 0;
 }
 
 function renderSpecialFood(food) {
   ctx.save();
 
-  // Efecto de brillo pulsante
+  // Efecto de brillo pulsante SIMPLIFICADO
   const time = Date.now() / 1000;
-  const pulse = Math.sin(time * 3) * 0.2 + 1;
+  const pulse = Math.sin(time * 3) * 0.15 + 1;
 
   ctx.fillStyle = food.color;
-  ctx.shadowBlur = 20 * pulse;
-  ctx.shadowColor = food.color;
-
   ctx.beginPath();
   ctx.arc(food.x, food.y, food.radius * pulse, 0, Math.PI * 2);
   ctx.fill();
 
-  // Anillo exterior
+  // Anillo exterior simplificado
   ctx.strokeStyle = food.color;
-  ctx.lineWidth = 3;
-  ctx.globalAlpha = 0.5;
+  ctx.lineWidth = 2;
+  ctx.globalAlpha = 0.4;
   ctx.beginPath();
-  ctx.arc(food.x, food.y, food.radius * 1.5 * pulse, 0, Math.PI * 2);
+  ctx.arc(food.x, food.y, food.radius * 1.3 * pulse, 0, Math.PI * 2);
   ctx.stroke();
 
   ctx.restore();
@@ -279,11 +317,7 @@ function renderSpecialFood(food) {
 function renderCell(cell, player) {
   ctx.save();
 
-  // Sombra
-  ctx.shadowBlur = 20;
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';
-
-  // Cuerpo de la célula
+  // Cuerpo de la célula - SIN SOMBRAS costosas
   ctx.fillStyle = cell.color;
   ctx.beginPath();
   ctx.arc(cell.x, cell.y, cell.radius, 0, Math.PI * 2);
@@ -294,33 +328,20 @@ function renderCell(cell, player) {
   ctx.lineWidth = Math.max(2, cell.radius * 0.05);
   ctx.stroke();
 
-  ctx.shadowBlur = 0;
-
-  // Efecto de brillo
-  const gradient = ctx.createRadialGradient(
-    cell.x - cell.radius * 0.3,
-    cell.y - cell.radius * 0.3,
-    0,
-    cell.x,
-    cell.y,
-    cell.radius
-  );
-
-  gradient.addColorStop(0, 'rgba(255, 255, 255, 0.4)');
-  gradient.addColorStop(0.5, 'rgba(255, 255, 255, 0.1)');
-  gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
-
-  ctx.fillStyle = gradient;
-  ctx.beginPath();
-  ctx.arc(cell.x, cell.y, cell.radius, 0, Math.PI * 2);
-  ctx.fill();
+  // Brillo simple - SIN GRADIENTE costoso para células pequeñas
+  if (cell.radius > 20) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+    ctx.beginPath();
+    ctx.arc(cell.x - cell.radius * 0.25, cell.y - cell.radius * 0.25, cell.radius * 0.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Nombre
-  const fontSize = Math.max(14, cell.radius * 0.3);
+  const fontSize = Math.max(12, cell.radius * 0.3);
   ctx.font = `bold ${fontSize}px Arial`;
   ctx.fillStyle = '#fff';
   ctx.strokeStyle = '#000';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 2;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -329,15 +350,14 @@ function renderCell(cell, player) {
 
   // Masa
   const mass = Math.floor(cell.mass);
-  ctx.font = `${fontSize * 0.8}px Arial`;
+  ctx.font = `${fontSize * 0.7}px Arial`;
   ctx.strokeText(mass, cell.x, cell.y + cell.radius * 0.3);
   ctx.fillText(mass, cell.x, cell.y + cell.radius * 0.3);
 
-  // Indicador de bot
-  if (player.isBot) {
-    ctx.font = `${fontSize * 0.6}px Arial`;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-    ctx.fillText('🤖', cell.x, cell.y - cell.radius - 15);
+  // Indicador de bot (solo si es grande)
+  if (player.isBot && cell.radius > 15) {
+    ctx.font = `${fontSize * 0.5}px Arial`;
+    ctx.fillText('🤖', cell.x, cell.y - cell.radius - 10);
   }
 
   ctx.restore();
@@ -347,18 +367,23 @@ function renderMinimap() {
   const size = 200;
   const scale = size / gameState.worldSize;
 
-  // Fondo
-  minimapCtx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+  // Fondo oscuro
+  minimapCtx.fillStyle = 'rgba(10, 10, 10, 0.8)';
   minimapCtx.fillRect(0, 0, size, size);
 
-  // Jugadores
+  // Border
+  minimapCtx.strokeStyle = '#333';
+  minimapCtx.lineWidth = 2;
+  minimapCtx.strokeRect(0, 0, size, size);
+
+  // Jugadores - solo puntos simples
   gameState.players.forEach(player => {
     player.cells.forEach(cell => {
       const x = cell.x * scale;
       const y = cell.y * scale;
-      const radius = Math.max(2, cell.radius * scale);
+      const radius = Math.max(1.5, cell.radius * scale * 0.5);
 
-      minimapCtx.fillStyle = player.id === myPlayerId ? '#FFD700' : cell.color;
+      minimapCtx.fillStyle = player.id === myPlayerId ? '#0ff' : cell.color;
       minimapCtx.beginPath();
       minimapCtx.arc(x, y, radius, 0, Math.PI * 2);
       minimapCtx.fill();
@@ -371,8 +396,8 @@ function renderMinimap() {
   const camW = (canvas.width / camera.zoom) * scale;
   const camH = (canvas.height / camera.zoom) * scale;
 
-  minimapCtx.strokeStyle = '#FFD700';
-  minimapCtx.lineWidth = 2;
+  minimapCtx.strokeStyle = '#0ff';
+  minimapCtx.lineWidth = 1;
   minimapCtx.strokeRect(
     camX - camW / 2,
     camY - camH / 2,
@@ -382,31 +407,30 @@ function renderMinimap() {
 }
 
 function renderParticle(particle) {
-  ctx.save();
-
   ctx.globalAlpha = particle.alpha;
   ctx.fillStyle = particle.color;
-
   ctx.beginPath();
   ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
   ctx.fill();
-
-  ctx.restore();
+  ctx.globalAlpha = 1;
 }
 
-// Sistema de partículas
+// Sistema de partículas LIMITADO
 function createBoostParticles() {
   const player = gameState.players.find(p => p.id === myPlayerId);
   if (!player) return;
 
   player.cells.forEach(cell => {
-    for (let i = 0; i < 10; i++) {
+    // Solo crear 3 partículas por célula
+    for (let i = 0; i < 3; i++) {
+      if (particles.length >= MAX_PARTICLES) return;
+
       particles.push({
         x: cell.x + (Math.random() - 0.5) * cell.radius,
         y: cell.y + (Math.random() - 0.5) * cell.radius,
         vx: (Math.random() - 0.5) * 5,
         vy: (Math.random() - 0.5) * 5,
-        size: Math.random() * 3 + 1,
+        size: Math.random() * 2 + 1,
         color: cell.color,
         alpha: 1,
         life: 1
@@ -416,13 +440,16 @@ function createBoostParticles() {
 }
 
 function createEventParticles(eventData) {
-  for (let i = 0; i < 50; i++) {
+  // Reducido de 50 a 15
+  for (let i = 0; i < 15; i++) {
+    if (particles.length >= MAX_PARTICLES) break;
+
     particles.push({
       x: Math.random() * gameState.worldSize,
       y: Math.random() * gameState.worldSize,
-      vx: (Math.random() - 0.5) * 10,
-      vy: (Math.random() - 0.5) * 10,
-      size: Math.random() * 8 + 2,
+      vx: (Math.random() - 0.5) * 8,
+      vy: (Math.random() - 0.5) * 8,
+      size: Math.random() * 5 + 2,
       color: '#FFD700',
       alpha: 1,
       life: 1
@@ -436,8 +463,8 @@ function updateParticles() {
 
     p.x += p.vx;
     p.y += p.vy;
-    p.vy += 0.2; // Gravedad
-    p.life -= 0.02;
+    p.vy += 0.2;
+    p.life -= 0.03;
     p.alpha = p.life;
 
     if (p.life <= 0) {
@@ -483,16 +510,14 @@ function showEventMessage(eventData) {
 
 // Utilidades
 function darkenColor(color) {
-  // Convertir hex a RGB y oscurecer
   const hex = color.replace('#', '');
   const r = Math.max(0, parseInt(hex.substr(0, 2), 16) - 40);
   const g = Math.max(0, parseInt(hex.substr(2, 2), 16) - 40);
   const b = Math.max(0, parseInt(hex.substr(4, 2), 16) - 40);
-
   return `rgb(${r}, ${g}, ${b})`;
 }
 
-// Actualizar contador de jugadores en el menú
+// Actualizar contador de jugadores
 setInterval(() => {
   if (!isPlaying) {
     const count = gameState.players ? gameState.players.length : 0;
@@ -501,6 +526,6 @@ setInterval(() => {
       playerCountEl.textContent = count;
     }
   }
-}, 1000);
+}, 2000); // Cada 2 segundos en lugar de 1
 
-console.log('🎮 Cliente Agar.io cargado');
+console.log('🎮 Cliente Agar.io OPTIMIZADO cargado');
