@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agar.io Clone - Multijugador Online</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Pantalla de inicio -->
+  <div id="menu">
+    <div class="menu-container">
+      <h1 class="game-title">
+        <span class="title-main">AGAR.IO</span>
+        <span class="title-sub">CLONE</span>
+      </h1>
+
+      <div class="menu-card">
+        <input
+          type="text"
+          id="username"
+          placeholder="Ingresa tu nombre..."
+          maxlength="15"
+          autocomplete="off"
+        />
+
+        <button id="playButton" class="play-button">
+          <span>JUGAR</span>
+          <div class="button-glow"></div>
+        </button>
+
+        <div class="stats-info">
+          <div class="stat-item">
+            <span class="stat-icon">👥</span>
+            <span id="playerCount">0</span> jugadores online
+          </div>
+        </div>
+      </div>
+
+      <div class="controls-info">
+        <h3>Controles</h3>
+        <div class="control-grid">
+          <div class="control-item">
+            <kbd>MOUSE</kbd>
+            <span>Mover</span>
+          </div>
+          <div class="control-item">
+            <kbd>ESPACIO</kbd>
+            <span>Dividir</span>
+          </div>
+          <div class="control-item">
+            <kbd>W</kbd>
+            <span>Expulsar masa</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pantalla de juego -->
+  <div id="game" style="display: none;">
+    <!-- Canvas -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD -->
+    <div id="hud">
+      <!-- Score -->
+      <div class="hud-top">
+        <div class="score-container">
+          <div class="score-label">PUNTUACIÓN</div>
+          <div class="score-value" id="score">0</div>
+        </div>
+      </div>
+
+      <!-- Leaderboard -->
+      <div class="leaderboard">
+        <h3>🏆 TOP 10</h3>
+        <div id="leaderboard-list"></div>
+      </div>
+
+      <!-- Mensajes de eventos -->
+      <div id="eventMessage" class="event-message"></div>
+
+      <!-- Minimapa -->
+      <div class="minimap">
+        <canvas id="minimapCanvas" width="200" height="200"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pantalla de muerte -->
+  <div id="deathScreen" style="display: none;">
+    <div class="death-container">
+      <h2 class="death-title">💀 HAS MUERTO</h2>
+      <div class="death-stats">
+        <div class="death-stat">
+          <span class="death-stat-label">Puntuación Final</span>
+          <span class="death-stat-value" id="finalScore">0</span>
+        </div>
+        <div class="death-stat">
+          <span class="death-stat-label">Tiempo Jugado</span>
+          <span class="death-stat-value" id="playTime">0:00</span>
+        </div>
+      </div>
+      <button id="respawnButton" class="play-button">
+        <span>JUGAR DE NUEVO</span>
+        <div class="button-glow"></div>
+      </button>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
